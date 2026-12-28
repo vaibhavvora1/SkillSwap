@@ -1,181 +1,351 @@
 # Security
 
-SkillSwap holds personal profiles, private messages and a credit economy. The two biggest risks are **account takeover** and **credit abuse**. This document covers both, plus standard web hardening.
+This is the security specification for the SkillSwap backend. Every rule here is a requirement, and each one has a matching test (section 16). If code and this file disagree, the code is wrong.
 
-## 1. Assets and Threats
+## 1. Principles
 
-| Asset | Threats |
+1. **Never trust the client.** The current user comes only from the verified access token (`req.user.id`). Ids in URLs, query strings, bodies and socket payloads are data, never identity.
+2. **Deny by default.** Every route needs authentication unless it is on the public list in API.md. Every resource query includes its owner condition.
+3. **Tokens never touch JavaScript.** Tokens live in `HttpOnly` cookies and are never returned in a response body or stored in `localStorage`.
+4. **Secrets are secrets.** Hash what you store, compare in constant time, never log credentials.
+5. **Fail the same way.** Wrong email and wrong password look identical. "Not yours" and "does not exist" look identical.
+6. **Credits only.** There is no money anywhere in the system: no payment code, no price fields.
+
+## 2. Configuration and Secrets
+
+The server validates its environment at startup (zod, `src/config/env.js`) and refuses to start if anything is missing or too short.
+
+| Variable | Rule |
 |---|---|
-| Accounts | Credential stuffing, brute force, phishing, session theft |
-| Credit wallet | Double-spend, race conditions, fake-account farming, collusion |
-| Messages and profiles | Data leaks, IDOR, scraping, harassment |
-| Infrastructure | Secret leaks, dependency compromise, DoS |
+| `NODE_ENV` | `development`, `test` or `production` |
+| `PORT` | Default 5000 |
+| `CLIENT_URL` | Exact frontend origin, for example `http://localhost:5173`. Used for CORS and the `Origin` check. No trailing slash. Also the base of the links inside emails. |
+| `MONGODB_URI` | Atlas connection string (replica set, needed for transactions) |
+| `ACCESS_TOKEN_SECRET` | At least 32 bytes, random |
+| `CSRF_SECRET` | At least 32 bytes, random, different from the access secret |
+| `ACCESS_TOKEN_TTL` | Default `15m` |
+| `REFRESH_TOKEN_TTL` | Default `7d` |
+| `SIGNUP_BONUS_MINUTES` | Default 180 (credit minutes, granted after email verification) |
+| `DAILY_EARN_CAP_MINUTES` | Default 480 |
+| `COOKIE_SECURE` | `true` in production |
+| `COOKIE_DOMAIN` | Empty in local development and on a single origin. Set it to the shared parent domain (for example `skillswap.example.com`, no scheme, no dot) only when the app and the API are on subdomains of one domain (section 5). |
+| `BCRYPT_COST` | Default 12 |
+| `EMAIL_MODE` | `console` (default in development: delivery is skipped without logging email content or tokens) or `smtp` (required in production) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Email provider settings. Required when `EMAIL_MODE=smtp` |
+| `DEV_AUTO_VERIFY` | `true` only on a developer machine: registration marks the email verified and grants the signup bonus at once, so the whole app can be tested without email. **The server refuses to start if this is `true`, or `EMAIL_MODE=console`, while `NODE_ENV=production`.** |
+| `SENTRY_DSN` | Optional error tracking |
 
-## 2. Authentication
+**Remove `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`** if they exist in `.env`. Refresh tokens are random values, not JWTs, and `ACCESS_TOKEN_SECRET` replaces the first. Unused secrets lying around only add risk.
 
-| Control | Implementation |
-|---|---|
-| Password hashing | `argon2id` (or `bcrypt` cost 12 minimum). Never log or return hashes (`select: false`) |
-| Password policy | Min 10 characters, block common/breached passwords (zxcvbn or HIBP k-anonymity check) |
-| Access token | JWT, 15 min, signed with `JWT_ACCESS_SECRET`, in `HttpOnly; Secure; SameSite=Lax` cookie |
-| Refresh token | Random 256-bit value, only the **hash** stored in DB, 7 days, rotated on every use |
-| Reuse detection | Each token belongs to a `family`. If a revoked token is reused, revoke the whole family |
-| Logout | Revoke refresh token, clear cookies |
-| Brute force | Per-IP and per-email limits, account lock for 15 min after 5 failed logins, generic error messages |
-| Email verification | Required before requesting or accepting sessions. Tokens are random, stored hashed, expire in 24h |
-| Password reset | Single-use hashed token, 30 min expiry, always respond 200, revoke all sessions on reset |
-| Enumeration | Same response and similar timing for existing and non-existing emails |
+Generate each secret separately:
 
-JWT claims: `sub`, `role`, `iat`, `exp`. Pin the algorithm (`HS256`) when verifying and reject `none`.
-
-## 3. Authorization
-
-- Deny by default. Every route declares its auth requirement.
-- **Ownership checks in the service layer** for every resource (sessions, conversations, wallet, reviews). Never trust IDs from the client alone. This prevents IDOR.
-- Roles: `user`, `admin`. Admin routes need the role and are all written to `auditLogs`.
-- Only session participants can read a session, message in its conversation, or review it.
-- Blocked users cannot message, request sessions or see each other in matches.
-
-## 4. Input Validation and Injection
-
-| Threat | Defense |
-|---|---|
-| NoSQL injection | Validate every body, query and param with **Zod** using strict schemas (no raw objects reaching Mongoose queries). Reject keys starting with `$` or containing `.` |
-| Mass assignment | Whitelist fields via Zod. Never pass `req.body` straight to `create` or `update` |
-| XSS | React escapes by default. Never use `dangerouslySetInnerHTML` on user content. Strip HTML from bios and messages server-side. Strict CSP |
-| CSRF | `SameSite` cookies plus a custom header requirement (`X-Requested-With`) or double-submit token for state-changing requests |
-| ReDoS | Escape user input used in regex search, or use text indexes |
-| Open redirect | Allow-list redirect targets |
-| SSRF | No server-side fetching of user-supplied URLs in v1. Validate meeting links by pattern only |
-
-## 5. Transport and Headers
-
-```js
-app.use(helmet({
-  contentSecurityPolicy: {
-    useDefaults: true,
-    directives: {
-      'default-src': ["'self'"],
-      'script-src': ["'self'"],
-      'style-src': ["'self'", 'https://fonts.googleapis.com', "'unsafe-inline'"],
-      'font-src': ["'self'", 'https://fonts.gstatic.com'],
-      'img-src': ["'self'", 'data:', 'https:'],
-      'connect-src': ["'self'", process.env.CLIENT_URL, process.env.API_ORIGIN],
-      'frame-ancestors': ["'none'"],
-    },
-  },
-}));
-app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
-app.disable('x-powered-by');
-app.set('trust proxy', 1); // behind Render / proxy
+```bash
+node -p "require('node:crypto').randomBytes(48).toString('base64url')"
 ```
 
-- HTTPS everywhere, HSTS enabled.
-- CORS: single explicit origin, never `*` with credentials.
-- Limit body size: `express.json({ limit: '10kb' })`.
-- Tune the CSP to match the final frontend (fonts, three.js, analytics).
+Rules:
+- Keep secrets only in `server/.env` locally and in the host's secret settings in production. `.env` is in `.gitignore`. Only `.env.example` (with empty values) is committed.
+- Use different secrets in every environment.
+- Rotate a secret if it was ever pasted in a chat, a screenshot or a commit. Rotating logs everyone out.
+- Never log secrets, tokens, cookies or password hashes.
 
-## 6. Credit Wallet Integrity
+## 3. Passwords
 
-| Risk | Control |
+| Rule | Value |
 |---|---|
-| Double-spend / race | MongoDB transactions, conditional `findOneAndUpdate` with balance check in the same operation |
-| Retried requests | `Idempotency-Key` header stored as unique `idempotencyKey` on ledger entries |
-| Tampering | Ledger is append-only, no update/delete code paths, production DB role without delete on `ledgerEntries` |
-| Drift | Nightly reconciliation job: `wallet.balance` equals sum of ledger, alert on mismatch |
-| Client-supplied amounts | Server calculates credit cost from `durationMin`, never trusts a client amount |
-| Admin misuse | `ADJUSTMENT` entries require reason, logged in `auditLogs`, alert on large adjustments |
+| Algorithm | **bcrypt**, salted (the salt is generated by bcrypt and stored inside the hash) |
+| Cost | 12, configurable. Raise it as hardware improves. |
+| Length | 8 to **72** characters (bcrypt ignores everything after 72 bytes) |
+| Blocklist | Reject common passwords (small built-in list) and passwords equal to the email or name |
+| Storage | `users.passwordHash`, `select: false`, never returned by any API |
 
-## 7. Abuse and Credit Farming
+**bcrypt is for passwords only.** Do not use it for tokens (section 4).
 
-Because credits have value, expect attempts to mint them with fake accounts that "teach" each other.
+Login behavior:
+1. Look up the user by lowercase email.
+2. If the user does not exist, still run `bcrypt.compare` against a fixed dummy hash, so the response time does not reveal whether the account exists.
+3. Wrong email or wrong password: always `401 INVALID_CREDENTIALS` with the message "Email or password is incorrect".
+4. **Lockout:** 5 failed attempts lock the account for 15 minutes (`failedLogins`, `lockUntil`). A locked account answers with the same generic error plus a `Retry-After` header. A successful login resets the counter.
+5. Changing or resetting a password revokes every refresh token of that user.
 
-| Mitigation | Detail |
+## 4. Tokens
+
+### Access token
+- A signed token (JWT). **The algorithm is fixed to HS256 in code** for both sign and verify. Tokens using `none` or any other algorithm are rejected.
+- Lifetime **15 minutes**. Claims: `sub` (user id), `role`, `fam` (refresh family id), `iss`, `aud`, `iat`, `exp`. No email or personal data.
+- On every request the auth middleware verifies the signature, then loads `status` and `role` from the database. A suspended or deleted user is rejected immediately, even with a valid token.
+
+### Refresh token
+- 48 random bytes from `crypto.randomBytes`, encoded as base64url. Lifetime **7 days**.
+- The database stores only its **SHA-256 hash** (`refreshTokens.tokenHash`). The raw token exists only in the cookie.
+- Why SHA-256 and not bcrypt: the token is already high-entropy random, so a slow hash adds nothing, and the server must look the token up by its hash, which bcrypt cannot do because its output changes every time.
+- **Rotation:** every `POST /auth/refresh` revokes the presented token (`revokedReason: rotated`) and issues a new one in the same `family`.
+- **Reuse detection:** if a revoked token is presented again, the whole family is revoked (`reuse_detected`), a security event is logged, and the user must log in again.
+- Logout revokes the current token. "Log out everywhere" revokes all tokens of the user.
+- All comparisons of secrets use `crypto.timingSafeEqual`.
+
+### One-time tokens (email verification, password reset)
+- `crypto.randomBytes(32)`, stored as SHA-256 hash with an expiry (verify 24 hours, reset 30 minutes), single use, deleted after use.
+- The email link points to a **frontend page** (`CLIENT_URL/verify-email?token=...`). That page sends the token with `POST /auth/verify-email` (with a CSRF token), so the API never changes state on a `GET`.
+- A used, expired or unknown token returns the same `400 TOKEN_INVALID`.
+- "Forgot password" always answers "If that email exists, we sent a link", with the same timing either way.
+
+## 5. Cookies and CSRF
+
+### Cookies
+
+| Cookie | Holds | Flags |
+|---|---|---|
+| `sa_access` | Access token | `HttpOnly`, `Secure` (prod), `SameSite=Lax`, `Path=/`, 15 min |
+| `sa_refresh` | Refresh token | `HttpOnly`, `Secure` (prod), `SameSite=Lax`, **`Path=/api/auth`**, 7 days |
+| `sa_csrf` | CSRF secret | `HttpOnly`, `Secure` (prod), `SameSite=Lax`, `Path=/` |
+
+- `HttpOnly` means the frontend JavaScript **cannot see or read any of these cookies**. Browsers send them automatically.
+- In production add the `__Secure-` prefix to all three names (`__Secure-sa_access`, `__Secure-sa_refresh`, `__Secure-sa_csrf`). The prefix requires `Secure`. Names live in one `COOKIE` constant (`utils/cookies.js`), so no other file hard-codes them.
+- `__Host-` is stricter but forbids a `Domain` attribute. Use it (for `sa_access` and `sa_csrf`) only when the whole app runs on one origin and Socket.io goes through that same origin.
+- **`Domain` rule:** leave it unset in development and on one origin. When the app is at `https://skillswap.example.com` and the API at `https://api.skillswap.example.com`, set `COOKIE_DOMAIN=skillswap.example.com`. The browser then also sends the cookies to the API subdomain, **including the Socket.io connection**.
+- **Same-site deployment is required.** Cookies are only dependable when the frontend and API share a site. Never use `SameSite=None`.
+
+Supported setups:
+
+| Setup | `COOKIE_DOMAIN` | Notes |
+|---|---|---|
+| Local, Vite proxy (recommended) | empty | The browser sees one origin (`http://localhost:5173`). `/api` and `/socket.io` are proxied to port 5000. No CORS involved. |
+| Local, direct (client on 5173 calls API on 5000) | empty | Two origins, one site (ports do not matter for "site"). Needs CORS (section 11.1) and `VITE_API_URL=http://localhost:5000/api`. |
+| Production, `skillswap.example.com` + `api.skillswap.example.com` | set | Recommended. CORS with credentials. REST and Socket.io both work. |
+| Production, Vercel rewrite of `/api` only | empty | REST works. A rewrite does not reliably carry WebSocket connections, so Socket.io would reach the API without the cookie. Fine for a demo with the HTTP chat fallback, not for real use. |
+
+### CSRF protection (token + cookie + origin check)
+
+1. The frontend calls `GET /api/auth/csrf`. The server sets the `sa_csrf` cookie (32 random bytes) and returns `{ "csrfToken": HMAC_SHA256(CSRF_SECRET, csrfCookieValue) }` in the body.
+2. The frontend keeps `csrfToken` **in memory only** (never `localStorage`) and sends it in the `X-CSRF-Token` header on every `POST`, `PUT`, `PATCH` and `DELETE`.
+3. The middleware recomputes the HMAC from the cookie and compares in constant time. A missing or wrong token returns `403 CSRF_INVALID`.
+4. The same middleware checks that the `Origin` header equals `CLIENT_URL` on those methods (falling back to `Referer`).
+5. A sibling site cannot read the token (CORS blocks the response), and an attacker's site cannot set the header.
+6. Fetch a fresh CSRF token after login, logout and when a request returns `CSRF_INVALID`.
+
+`GET`, `HEAD` and `OPTIONS` never change state anywhere in the API.
+
+## 6. Authorization: no user can touch another user's data
+
+**The rule: changing an id in a URL must never expose or change someone else's data.**
+
+### 6.1 Route design
+
+| Kind | Pattern | Who is acted on |
+|---|---|---|
+| Private to the user | `/users/me`, `/users/me/profile`, `/wallet/me`, `/wallet/me/ledger`, `/notifications` | Always `req.user.id`. There is no id in the URL. |
+| Public view of someone else | `GET /profiles/:id` | Public DTO only (6.3) |
+| Shared between two parties | `/sessions/:id`, `/exchange-requests/:id`, `/conversations/:id`, `/reviews/:id` | Allowed only if the caller is a participant and has the role required for the action (6.2) |
+| Admin | `/admin/...` | `requireRole('admin')` plus a database status check |
+
+### 6.2 Ownership in the service layer
+
+Ownership is enforced **inside the service query**, not only in a route guard, so no code path can forget it.
+
+| Resource | Owner condition in every query |
 |---|---|
-| Verified email required | Plus optional phone verification before earning above a threshold |
-| Both-party confirmation | Credits release only if both confirm, or after the dispute window with no dispute |
-| Daily earn cap | Default 480 credit minutes per user per day |
-| New account limits | First 7 days: max 2 sessions as teacher, lower cap |
-| Pair limits | Max 3 sessions between the same two users per week for earning purposes |
-| Signup bonus control | One per verified email, rate-limit registrations per IP/device, block disposable email domains |
-| Anomaly detection | Flag mutual-only trading rings, instant 5-star mutual reviews, sessions shorter than scheduled, same IP/device on both sides |
-| Minimum session evidence | Optional meeting-link join tracking or a short post-session checklist |
-| Review integrity | Reviews hidden until both submit or 7 days pass, one per person per session |
-| Reporting | In-app report on user, message or session, reviewed by admin |
+| Session | `{ _id, $or: [{ teacherId: me }, { learnerId: me }] }` |
+| Session action | Teacher-only (accept, decline) and learner-only (create, review as learner) checks use the session's own fields, never the body |
+| Exchange request | `{ _id, $or: [{ senderId: me }, { receiverId: me }] }`; accept/reject are receiver-only, cancel is sender-only, and both participants must confirm completion |
+| Exchange request creation | Derive the recipient from the public context offering. Verify the requested offering belongs to that recipient and the offered offering belongs to `me`; never accept `senderId` or `receiverId` from the body |
+| Conversation | `{ _id, participants: me }` |
+| Message | Looked up through a conversation the caller belongs to |
+| Review | Creator is `reviewerId = me`, session participation checked |
+| Wallet and ledger | `{ userId: me }` |
+| Notification | `{ userId: me }` |
 
-## 8. Messaging and Safety
+If nothing matches, return **404 `NOT_FOUND`** (not 403), so ids cannot be probed.
 
-- Text only in v1. No file uploads, which removes malware vectors.
-- Escape and length-limit messages (2000 chars).
-- Rate limit sends (30/min).
-- Block and report in every thread.
-- Optional keyword filter for contact-info sharing and off-platform solicitation before trust is established.
-- Socket.io: authenticate on handshake, authorize each `chat:join` against conversation participants, validate every payload with the same Zod schemas, limit event rate per socket.
-- Safety copy in onboarding: do not share passwords, do not pay outside the platform.
+### 6.3 Responses
 
-## 9. Data Protection and Privacy
+- Controllers return explicit DTOs from `dto.js` mappers. **Never return a raw Mongoose document.**
+- The public profile DTO contains only: id, name, headline, bio, avatar, skills offered and wanted, rating average and count, session counts, timezone, languages. It never contains email, wallet, tokens, `lockUntil`, `failedLogins`, `blockedUserIds`, `role` or any internal field.
 
-| Topic | Approach |
+### 6.4 Writes
+
+- Every body is validated with zod `.strict()`. Unknown fields are rejected.
+- Updates use an explicit whitelist of fields. **No endpoint can change** `role`, `status`, `emailVerified`, wallet balances, ratings, stats, or any `userId` / `teacherId` / `learnerId` field.
+- Every `:id` is validated as an ObjectId. A malformed id returns `400`.
+- `mongoose.set('sanitizeFilter', true)` is enabled to stop operator injection in filters.
+- Operators written by **server code** under a field name (`{ _id: { $in: ids } }`, `{ verifyTokenExp: { $gt: now } }`) must be wrapped in `mongoose.trusted(...)`. Otherwise `sanitizeFilter` turns them into `$eq` and the query silently matches nothing.
+- Skill lists change only through `PUT /users/me/profile/skills`: the body is zod `.strict()`, every `skillId` must be an `approved` skill, and `note` text is stripped of HTML with `clean()`.
+
+### 6.5 Other rules
+
+- Suspended users cannot use any endpoint (checked against the database on every request).
+- A blocked user cannot view the blocker's profile, request a session or skill exchange, or send a message. The check uses `blockedUserIds` in both directions.
+- Unverified users can browse, edit their profile and fill in their skills, but cannot create or accept skill-exchange proposals, request sessions, message others, or receive credits (section 7).
+- Admin actions are written to `auditLogs` with a reason.
+
+## 7. Credit Farming and Abuse
+
+(Referenced from SYSTEM_DESIGN.md section 9.)
+
+| Threat | Control |
 |---|---|
-| Data minimization | Collect only what the product needs. Public profile shows name, skills, bio, ratings, not email |
-| Encryption | TLS in transit, Atlas encryption at rest |
-| PII in logs | Never log passwords, tokens, full emails or message bodies. Mask where needed |
-| Retention | See DATABASE.md section 6 |
-| User rights | Endpoints to export and delete account data. Block deletion while sessions with held credits are open |
-| Compliance | Review obligations under India's DPDP Act 2023 and GDPR if serving EU users. Provide privacy policy and consent at signup |
-| Minors | Decide and enforce a minimum age in the terms and signup flow |
+| Fake accounts for the signup bonus | The bonus (`SIGNUP_BONUS`, idempotency key `bonus:{userId}`) is credited **only after email verification**, once per user. Disposable email domains are blocked. `DEV_AUTO_VERIFY` exists for local testing only and cannot be switched on in production. |
+| Mass account creation | Register is rate limited per IP and per email (section 8). Optional CAPTCHA after repeated failures. |
+| Two accounts passing credits to each other | Daily earn cap (480 credit minutes per user), a minimum session length of 30 minutes, completion needs both confirmations, and sessions between the same pair are capped per week. Reports and disputes freeze the hold. |
+| Fake sessions to earn credits | Credits are released only after both confirm or the 24-hour auto-complete with no dispute. Unusual patterns (many sessions between the same pair, very new accounts earning at the cap) raise a flag in `auditLogs` for review. |
+| Double spending or race conditions | Transactions plus idempotency keys. `available = balance - held` is checked inside the transaction. |
+| Direct balance edits | No API sets a balance. Only ledger entries move credits. Ledger entries are never updated or deleted, and the application database user has no update or delete permission on that collection in production. |
 
-This is a design guideline, not legal advice. Get a legal review before launch.
+## 8. Rate Limiting
 
-## 10. Rate Limiting
+Return `429 RATE_LIMITED` with a `Retry-After` header. Limits are kept in memory (single instance, no Redis), so they reset on restart. Anything that must survive a restart is stored in MongoDB: login lockout (`failedLogins`, `lockUntil`) and the resend-email cooldown (`verifyEmailSentAt`).
+
+| Route | Limit |
+|---|---|
+| `POST /auth/login` | 5 per 15 min per IP, and 5 per 15 min per email |
+| `POST /auth/register` | 5 per hour per IP |
+| `POST /auth/forgot-password`, `/auth/resend-verification` | 3 per hour per IP and per email. Resend also has a 60-second cooldown per email (extra calls get the same answer and send nothing). |
+| `POST /auth/refresh` | 30 per 15 min per IP |
+| `GET /auth/csrf` | 60 per 15 min per IP |
+| Session requests | 20 per hour per user |
+| `POST /exchange-requests` | 10 per hour per user |
+| `POST /skills/suggest` | 5 per day per user |
+| Chat messages (socket) | 20 per 10 seconds per socket |
+| Everything else | 300 per 15 min per user, and per IP when anonymous |
+
+## 9. Input Validation and Injection
+
+- Validate body, query and params with zod on every route. Reject unknown fields.
+- Limit JSON bodies to 100 KB. Limit string lengths to the schema limits in DATABASE.md.
+- No raw query operators from clients: filters are built on the server from validated fields.
+- Escape user text when it is rendered. The React frontend escapes by default, and `dangerouslySetInnerHTML` is banned.
+- Uploads (avatars, v1.1): allow only PNG, JPEG and WebP by checking the file signature (not the extension), cap size at 2 MB, re-encode, and serve from a separate storage domain.
+
+## 10. Socket.io
+
+- Authenticate in `io.use()` from the **HttpOnly access cookie only**. A token in the `auth` payload or query string is not accepted.
+- Check the `Origin` header against `CLIENT_URL` during the handshake (prevents cross-site WebSocket hijacking). Reject suspended users.
+- Rooms are joined **by the server only**. On connect the server joins `user:{id}` using the verified id. The client can never choose a room name.
+- `chat:join` verifies in the database that the user is in `conversation.participants` before joining `conv:{id}`.
+- `chat:message`: validate with zod, take `senderId` from the authenticated socket (never from the payload), check participation and block status, save first, then emit.
+- `chat:typing` requires a validated conversation id, an authorized joined room, and a participant check; `userId` is supplied by the socket, not the client.
+- Online status is derived from authenticated socket connections and is shared only inside authorized conversation rooms.
+- Rate limit per socket (section 8). `maxHttpBufferSize` is 10 KB.
+- Disconnect a socket when its access token expires or its refresh family is revoked. The client reconnects after `POST /auth/refresh`.
+
+## 11. Transport and Headers
+
+- HTTPS only in production, with HSTS (`helmet`).
+- `app.set('trust proxy', 1)` behind Render or another proxy, so IPs and `Secure` cookies work.
+- CORS: allow only `CLIENT_URL`, with credentials. Full rules, code and error fixes are in section 11.1.
+- Responses carry `Cache-Control: no-store` on all `/api/auth` and private routes.
+- The frontend sets a Content-Security-Policy (no inline scripts, `connect-src` limited to the API and socket origin).
+
+### 11.1 CORS
+
+CORS decides which website may **read** responses from the API in a browser. It does not protect writes (the CSRF token and `Origin` check in section 5 do).
+
+| Rule | Value |
+|---|---|
+| Allowed origin | Exactly `CLIENT_URL`. Never `*` (browsers refuse `*` together with cookies) and never reflect whatever `Origin` arrives. |
+| No `Origin` header | Allowed (same-origin calls, `curl`, health checks). Writes still need the cookie, the CSRF token and a matching `Origin`/`Referer`. |
+| Credentials | `credentials: true`. The frontend sends `credentials: 'include'`. |
+| Methods | `GET, POST, PUT, PATCH, DELETE`. The `cors` package answers the `OPTIONS` preflight itself. |
+| Request headers | `Content-Type`, `X-CSRF-Token`, **`Idempotency-Key`**. Without the last one the browser blocks every session request at preflight. |
+| Exposed headers | `Retry-After`, so the client can show "try again in N seconds" on a 429. |
+| Preflight cache | `maxAge: 600` seconds |
+| Order | CORS runs **first** (after `helmet`), before the rate limiter, cookie parser, CSRF check and auth. Preflight requests carry no cookies, and 401, 403 and 429 responses still need CORS headers so the browser can show the real error. |
+| Socket.io | Its own `cors` option with the same origin and credentials, plus the handshake `Origin` check from section 10. |
+| `localhost` vs `127.0.0.1` | Different origins. Set `CLIENT_URL` to the address you actually open in the browser. |
 
 ```js
-import rateLimit from 'express-rate-limit';
+// server/src/config/cors.js
+import { env } from './env.js';
 
-export const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => `${req.ip}:${(req.body?.email || '').toLowerCase()}`,
+export const corsOptions = {
+  origin: (origin, done) => done(null, !origin || origin === env.CLIENT_URL),
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'],
+  exposedHeaders: ['Retry-After'],
+  maxAge: 600,
+};
+```
+
+```js
+// server/src/app.js  (order matters)
+app.set('trust proxy', 1);
+app.use(requestId);
+app.use(helmet());
+app.use(cors(corsOptions));            // before rate limit, cookies, CSRF and auth
+app.use(rateLimit);
+app.use(express.json({ limit: '100kb' }));
+app.use(cookieParser());
+app.use(csrfGuard);
+```
+
+```js
+// server/src/server.js
+const io = new Server(httpServer, {
+  cors: { origin: env.CLIENT_URL, credentials: true },
+  maxHttpBufferSize: 10_000,
 });
 ```
 
-Use a Redis store once more than one server instance runs. See limits table in API.md.
+Common browser errors:
 
-## 11. Secrets and Configuration
+| What you see | Cause | Fix |
+|---|---|---|
+| "No 'Access-Control-Allow-Origin' header" | `CLIENT_URL` differs from the address bar (port, `http` vs `https`, `localhost` vs `127.0.0.1`, trailing slash) | Make them identical |
+| "...credentials mode is 'include'... Access-Control-Allow-Credentials" | `credentials: true` missing on the server, or a wildcard origin | Use the options above |
+| "Request header field idempotency-key is not allowed" | Header missing from `allowedHeaders` | Add it |
+| Login works, the next request is 401 and DevTools shows no cookie | `COOKIE_SECURE=true` on plain `http`, or a request without `credentials: 'include'` | `COOKIE_SECURE=false` in development, check the fetch call |
+| `403 CSRF_INVALID` on every write | `Origin` does not equal `CLIENT_URL`, or the token was fetched before login | Fix `CLIENT_URL`, refetch the token after login |
 
-- Secrets only in environment variables or the host's secret manager. `.env` is gitignored, `.env.example` has placeholders.
-- Separate secrets per environment. Rotate on suspected exposure.
-- Use a MongoDB user with least privilege, IP allow-list Atlas to your host.
-- Access and refresh secrets are different and at least 32 random bytes.
+## 12. Logging and Monitoring
 
-## 12. Supply Chain and Dependencies
+- Structured logs (`pino`) with a request id. Redact `authorization`, `cookie`, `set-cookie`, `password` and token fields.
+- Record security events in `auditLogs`: failed logins, lockouts, refresh token reuse, CSRF failures, role changes, admin actions.
+- Alert on: spikes of 401, 403 or 429, any refresh token reuse, ledger drift from the nightly check, and 5xx rate.
 
-- Commit lockfiles, run `npm audit` in CI, enable Dependabot or Renovate.
-- Prefer well-maintained packages. Review new dependencies.
-- Pin GitHub Actions to versions. Use 2FA on GitHub, npm and hosting accounts.
-- Because React Bits components are copied into the repo, review the source of what you paste in.
+## 13. Deployment Checklist
 
-## 13. Logging, Monitoring, Incident Response
+- [ ] `NODE_ENV=production`, `COOKIE_SECURE=true`
+- [ ] All secrets are new, random and set in the host (not in the repository)
+- [ ] Frontend and API are same-site (subdomains of one domain with `COOKIE_DOMAIN` set), so cookies and Socket.io work
+- [ ] `CLIENT_URL` is the exact production origin
+- [ ] CORS allows only `CLIENT_URL` and the three request headers in section 11.1
+- [ ] `EMAIL_MODE=smtp`, and `DEV_AUTO_VERIFY` is unset or `false`
+- [ ] Atlas network access limited, database user has least privilege, no update or delete on `ledgerEntries`
+- [ ] Dependencies audited (`npm audit`), lockfile committed
+- [ ] Error pages never show stack traces
 
-- Log auth events (login success/failure, password reset, token reuse), admin actions, credit anomalies, 4xx/5xx spikes.
-- Alerts: repeated token-reuse detection, ledger reconciliation failure, spike in registrations from one IP range.
-- Incident steps: contain (revoke tokens, suspend accounts), assess, fix, notify affected users when required, write a short post-mortem.
+## 14. Privacy and Data Deletion
 
-## 14. Pre-Launch Checklist
+- Account deletion is blocked while sessions are open, then personal fields are removed or anonymized (see DATABASE.md section 6).
+- Never expose another user's email address anywhere.
+- The privacy policy page lists what is collected and why.
 
-- [ ] HTTPS and HSTS enabled
-- [ ] Helmet, CORS, CSP configured and tested
-- [ ] All inputs validated with Zod, no raw `req.body` to Mongoose
-- [ ] Ownership checks covered by tests for every resource
-- [ ] Rate limits on auth, booking, chat
-- [ ] Refresh rotation and reuse detection tested
-- [ ] Ledger transactions, idempotency and reconciliation tested
-- [ ] Anti-farming caps active
-- [ ] No secrets in repo history
-- [ ] `npm audit` clean or exceptions documented
-- [ ] Error responses do not leak stack traces in production
-- [ ] Backups enabled and a restore tested
-- [ ] Privacy policy, terms and report/blocking flows live
-- [ ] Basic penetration pass against OWASP Top 10
+## 15. Threats and Controls (summary)
+
+| Threat | Control |
+|---|---|
+| Stolen cookie via XSS | `HttpOnly` cookies, CSP, escaped output |
+| CSRF | Header token tied to an HttpOnly cookie, `SameSite=Lax`, `Origin` check |
+| Credential stuffing, brute force | Rate limits, lockout, generic errors |
+| Stolen refresh token | Rotation and reuse detection revoke the family |
+| IDOR (changing ids) | `me` routes, owner condition in every service query, 404 on miss |
+| Mass assignment | zod `.strict()` and field whitelists |
+| NoSQL injection | zod validation, `sanitizeFilter` |
+| Cross-site WebSocket hijacking | Origin check, cookie-only auth, server-controlled rooms |
+| Credit abuse | Verification before bonus, earn caps, idempotent ledger |
+
+## 16. Required Security Tests
+
+Automated (vitest or jest, supertest, `mongodb-memory-server` as a replica set):
+
+- **Auth:** register, login, generic error for wrong email and wrong password, lockout after 5 failures, refresh rotation, reuse of an old refresh token revokes the family, logout, expired and tampered access tokens, `alg: none` and wrong-algorithm tokens rejected.
+- **Cookies:** `HttpOnly`, `Secure` and `Path` flags are set, and no token appears in any response body.
+- **CSRF:** write requests without a token, with a wrong token, or with a wrong `Origin` return 403. A correct request succeeds.
+- **IDOR:** user A cannot read, update or delete user B's profile data, wallet, ledger, sessions, conversations, messages or notifications by changing any id (expect 404 or 403). Malformed ids return 400. A user cannot set `role`, `balance` or `emailVerified` through any endpoint.
+- **Skill exchanges:** self-requests, wrong skill ownership, private or blocked recipients and duplicate pending pairs are rejected; only the receiver can accept/reject, only the sender can cancel, and only participants can confirm completion. Acceptance creates one conversation; rejected/cancelled requests create none.
+- **Wallet:** the same idempotency key charges once, the balance never goes negative, 20 parallel session requests cannot overdraw.
+- **Socket:** no cookie means rejected, a wrong origin is rejected, a user cannot join or type in a conversation they are not in, a spoofed `senderId` is ignored.
+- **CORS:** a preflight from `CLIENT_URL` succeeds and lists `Idempotency-Key`. A request from any other origin gets no `Access-Control-Allow-Origin`. A 429 response still carries CORS headers.
+- **Signup bonus:** no credits before verification, `pendingBonus` shows 180, verifying twice (or two parallel clicks) writes exactly one `SIGNUP_BONUS` entry, an expired or reused token returns `TOKEN_INVALID`, and the server refuses to boot with `DEV_AUTO_VERIFY=true` in production.
+- **Skills:** `PUT /users/me/profile/skills` rejects duplicates, the same skill in both lists, more than 10 per list, unknown or `pending` skills and extra fields. It cannot touch another user's profile and works before email verification.

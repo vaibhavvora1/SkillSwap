@@ -1,0 +1,658 @@
+.mentor-page {
+  overflow: clip;
+  color: var(--ink);
+}
+
+.mentor-container {
+  width: min(1200px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+.mentor-hero {
+  padding: clamp(136px, 16vh, 176px) 24px 96px;
+  background: var(--bg);
+}
+
+.mentor-hero__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+  align-items: center;
+  gap: clamp(40px, 7vw, 94px);
+}
+
+.mentor-hero__copy {
+  max-width: 620px;
+}
+
+.mentor-eyebrow {
+  margin: 0;
+  color: var(--brand-ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.mentor-hero h1 {
+  margin: 16px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 5.5vw, 5.1rem);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+}
+
+.mentor-hero h1 em {
+  color: var(--brand);
+  font-weight: 400;
+}
+
+.mentor-hero__lead {
+  max-width: 55ch;
+  margin: 22px 0 0;
+  color: var(--ink-2);
+  font-size: clamp(1rem, 1.55vw, 1.125rem);
+  line-height: 1.7;
+}
+
+.mentor-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+
+.mentor-button {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 200ms ease;
+}
+
+.mentor-button:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 3px;
+}
+
+.mentor-button:hover {
+  transform: translateY(-1px);
+}
+
+.mentor-button--primary {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.mentor-button--primary:hover {
+  background: var(--brand-hover);
+}
+
+.mentor-button--secondary {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.mentor-button--secondary:hover {
+  border-color: var(--brand);
+  background: var(--surface-pink);
+}
+
+.mentor-hero__note {
+  margin: 18px 0 0;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.mentor-hero__visual {
+  position: relative;
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.mentor-hero__visual > img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.08 / 1;
+  object-fit: cover;
+}
+
+.mentor-hero__visual figcaption {
+  padding: 12px 16px 14px;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.mentor-hero__chip {
+  position: absolute;
+  z-index: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--brand-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.mentor-hero__chip--one {
+  top: 11%;
+  left: -14px;
+}
+
+.mentor-hero__chip--two {
+  top: 48%;
+  right: -12px;
+}
+
+.mentor-hero__chip--three {
+  bottom: 17%;
+  left: 6%;
+}
+
+.mentor-benefits,
+.mentor-steps,
+.mentor-credit,
+.mentor-stories,
+.mentor-final-cta {
+  padding: clamp(68px, 8vw, 104px) 24px;
+}
+
+.mentor-benefits {
+  background: var(--bg-blush);
+}
+
+.mentor-section-heading {
+  max-width: 760px;
+}
+
+.mentor-section-heading h2,
+.mentor-credit__copy h2,
+.mentor-stories__panel h2,
+.mentor-final-cta__panel h2 {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4.5vw, 3.5rem);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.06;
+}
+
+.mentor-section-heading p:not(.mentor-eyebrow),
+.mentor-credit__copy > p:not(.mentor-eyebrow),
+.mentor-stories__panel > p:not(.mentor-eyebrow),
+.mentor-final-cta__panel > p:not(.mentor-eyebrow) {
+  max-width: 62ch;
+  margin: 14px 0 0;
+  color: var(--ink-2);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.mentor-benefit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 34px;
+}
+
+.mentor-benefit-card {
+  min-height: 230px;
+  padding: 24px;
+  border: 1px solid var(--brand-soft);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform 220ms var(--ease-luxe), box-shadow 220ms var(--ease-luxe), border-color 220ms ease;
+}
+
+.mentor-benefit-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.mentor-benefit-card__icon {
+  display: inline-flex;
+  width: 46px;
+  height: 46px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--brand-soft);
+  border-radius: 50%;
+  background: var(--surface-pink);
+  color: var(--brand-ink);
+  transition: transform 220ms var(--ease-luxe), background-color 220ms ease;
+}
+
+.mentor-benefit-card:hover .mentor-benefit-card__icon {
+  transform: rotate(-5deg) scale(1.04);
+  background: var(--brand-soft);
+}
+
+.mentor-benefit-card h3 {
+  margin: 18px 0 0;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.mentor-benefit-card p {
+  margin: 9px 0 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.mentor-steps {
+  background: var(--bg);
+}
+
+.mentor-section-heading--wide {
+  max-width: 780px;
+  margin-bottom: 42px;
+}
+
+.mentor-step-list {
+  display: grid;
+  gap: 20px;
+}
+
+.mentor-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: clamp(28px, 6vw, 76px);
+  padding: 20px 0;
+}
+
+.mentor-step + .mentor-step {
+  border-top: 1px solid var(--border);
+}
+
+.mentor-step--reverse {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+
+.mentor-step--reverse .mentor-step__image {
+  order: 2;
+}
+
+.mentor-step--reverse .mentor-step__copy {
+  order: 1;
+}
+
+.mentor-step__image {
+  position: relative;
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+}
+
+.mentor-step__image img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  transition: transform 550ms var(--ease-luxe);
+}
+
+.mentor-step__image:hover img {
+  transform: scale(1.025);
+}
+
+.mentor-step__image figcaption {
+  padding: 10px 14px;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.mentor-step__copy {
+  max-width: 480px;
+  padding: 20px 0;
+}
+
+.mentor-step__number {
+  color: var(--credit-ink);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.mentor-step__copy h3 {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3.3vw, 2.5rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+
+.mentor-step__copy p {
+  margin: 14px 0 0;
+  color: var(--ink-2);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.mentor-credit {
+  background: var(--bg-blue);
+}
+
+.mentor-credit__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(36px, 7vw, 88px);
+}
+
+.mentor-credit__copy h2 {
+  max-width: 13ch;
+}
+
+.mentor-credit__copy > p:not(.mentor-eyebrow) + p {
+  margin-top: 12px;
+  font-size: 0.875rem;
+}
+
+.mentor-credit__visual-wrap {
+  min-width: 0;
+}
+
+.mentor-credit-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.mentor-credit-flow__node {
+  display: flex;
+  min-height: 140px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.mentor-credit-flow__node--credit {
+  border-color: #B8D2E4;
+  background: var(--credit-soft);
+}
+
+.mentor-credit-flow__node > span {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.mentor-credit-flow__node strong {
+  margin-top: 9px;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: clamp(1.25rem, 2.4vw, 1.75rem);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.mentor-credit-flow__node--credit strong {
+  color: var(--credit-ink);
+}
+
+.mentor-credit-flow__node small {
+  margin-top: 6px;
+  color: var(--ink-muted);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
+.mentor-credit-flow__arrow {
+  color: var(--credit-ink);
+}
+
+.mentor-credit__caption {
+  margin: 14px 0 0;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.mentor-stories {
+  background: var(--bg);
+}
+
+.mentor-stories__panel {
+  max-width: 820px;
+  margin-inline: auto;
+  padding: clamp(28px, 5vw, 52px);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.mentor-stories__icon,
+.mentor-final-cta__mark {
+  display: inline-flex;
+  width: 48px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.mentor-stories__panel > .mentor-button {
+  margin-top: 22px;
+}
+
+.mentor-final-cta {
+  background: var(--bg-blush);
+}
+
+.mentor-final-cta__panel {
+  display: flex;
+  min-height: 340px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(28px, 6vw, 68px);
+  border: 1px solid var(--brand-soft);
+  border-radius: 28px;
+  background: var(--surface-pink);
+}
+
+.mentor-final-cta__panel h2 {
+  max-width: 19ch;
+}
+
+.mentor-final-cta__panel > .mentor-button {
+  margin-top: 24px;
+}
+
+@media (max-width: 900px) {
+  .mentor-hero__layout,
+  .mentor-credit__layout {
+    grid-template-columns: 1fr;
+    gap: 38px;
+  }
+
+  .mentor-hero__copy {
+    max-width: 720px;
+  }
+
+  .mentor-hero__visual {
+    width: min(100%, 640px);
+    margin-inline: auto;
+  }
+
+  .mentor-hero__visual > img {
+    aspect-ratio: 16 / 10;
+  }
+
+  .mentor-benefit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mentor-credit__copy h2 {
+    max-width: 18ch;
+  }
+}
+
+@media (max-width: 680px) {
+  .mentor-container {
+    width: min(100% - 32px, 560px);
+  }
+
+  .mentor-hero,
+  .mentor-benefits,
+  .mentor-steps,
+  .mentor-credit,
+  .mentor-stories,
+  .mentor-final-cta {
+    padding: 64px 16px;
+  }
+
+  .mentor-hero {
+    padding-top: 124px;
+  }
+
+  .mentor-hero__layout {
+    gap: 30px;
+  }
+
+  .mentor-hero__actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .mentor-button {
+    width: 100%;
+  }
+
+  .mentor-hero__visual {
+    border-radius: 20px;
+  }
+
+  .mentor-hero__visual > img {
+    aspect-ratio: 4 / 3;
+  }
+
+  .mentor-hero__chip--one {
+    left: -8px;
+  }
+
+  .mentor-hero__chip--two {
+    right: -8px;
+  }
+
+  .mentor-hero__chip--three {
+    left: 4%;
+  }
+
+  .mentor-benefit-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 26px;
+  }
+
+  .mentor-benefit-card {
+    min-height: 0;
+    padding: 20px;
+  }
+
+  .mentor-section-heading--wide {
+    margin-bottom: 26px;
+  }
+
+  .mentor-step-list {
+    gap: 12px;
+  }
+
+  .mentor-step,
+  .mentor-step--reverse {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 18px 0;
+  }
+
+  .mentor-step--reverse .mentor-step__image,
+  .mentor-step--reverse .mentor-step__copy {
+    order: initial;
+  }
+
+  .mentor-step__copy {
+    padding: 2px 0 10px;
+  }
+
+  .mentor-credit-flow {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 8px;
+    padding: 16px;
+  }
+
+  .mentor-credit-flow__node {
+    width: 100%;
+    min-height: 116px;
+    align-items: center;
+    text-align: center;
+  }
+
+  .mentor-credit-flow__arrow {
+    transform: rotate(90deg);
+  }
+
+  .mentor-stories__panel {
+    padding: 26px 22px;
+  }
+
+  .mentor-final-cta__panel {
+    min-height: 0;
+    padding: 28px 22px;
+    border-radius: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mentor-button,
+  .mentor-hero__visual img,
+  .mentor-benefit-card,
+  .mentor-benefit-card__icon,
+  .mentor-step__image img {
+    transition-duration: 0.01ms !important;
+  }
+}

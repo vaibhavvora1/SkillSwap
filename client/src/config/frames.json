@@ -1,0 +1,16 @@
+{
+  "lg": {
+    "dir": "/frames/lg",
+    "count": 170,
+    "width": 1280,
+    "height": 720,
+    "pinVh": 6
+  },
+  "sm": {
+    "dir": "/frames/sm",
+    "count": 80,
+    "width": 720,
+    "height": 406,
+    "pinVh": 4
+  }
+}
