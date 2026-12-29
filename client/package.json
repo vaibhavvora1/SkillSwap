@@ -23,7 +23,7 @@
     "ogl": "^1.0.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-hook-form": "^7.92.0",
+    "react-hook-form": "^7.94.0",
     "react-router-dom": "^7.18.7",
     "socket.io-client": "^4.8.4",
     "tailwindcss": "^4.3.5",
